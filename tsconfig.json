@@ -8,9 +8,6 @@
     "outDir": "out",
     "rootDir": "src",
     "strict": true,
-    "types": [
-      "node"
-    ],
     "esModuleInterop": true,
     "skipLibCheck": true,
     "sourceMap": true
