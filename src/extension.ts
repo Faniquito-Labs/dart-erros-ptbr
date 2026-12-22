@@ -2,8 +2,10 @@ import * as vscode from 'vscode';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Dictionary, Translation, Translator } from './translator';
+import { ProblemEntry, ProblemsPtBrProvider } from './problemsView';
 
 const section = 'dartErrosPtbr';
+const defaultViewTitle = 'Problemas PT-BR';
 
 type SeverityName = 'error' | 'warning' | 'info' | 'hint';
 
@@ -24,6 +26,7 @@ const severityLabels: Record<SeverityName, string> = {
 interface Settings {
   inline: boolean;
   hover: boolean;
+  problemsView: boolean;
   lineBackground: boolean;
   showUntranslated: boolean;
   severities: Set<SeverityName>;
@@ -36,6 +39,7 @@ const readSettings = (): Settings => {
   return {
     inline: c.get('inline.enabled', true),
     hover: c.get('hover.enabled', true),
+    problemsView: c.get('problemsView.enabled', true),
     lineBackground: c.get('inline.lineBackground', true),
     showUntranslated: c.get('inline.showUntranslated', true),
     severities: new Set(c.get<SeverityName[]>('severities', ['error', 'warning', 'info'])),
@@ -74,6 +78,53 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }
     return t;
+  };
+
+  const problemsProvider = new ProblemsPtBrProvider();
+  const problemsView = vscode.window.createTreeView(`${section}.problemsView`, {
+    treeDataProvider: problemsProvider,
+    showCollapseAll: true,
+  });
+
+  const syncErrorsOnlyContext = () => {
+    const active = problemsProvider.isErrorsOnly;
+    void vscode.commands.executeCommand('setContext', `${section}.problemsView.errorsOnly`, active);
+    problemsView.title = active ? `${defaultViewTitle} (Só erros)` : defaultViewTitle;
+  };
+
+  const refreshProblemsView = () => {
+    syncErrorsOnlyContext();
+
+    if (!settings.problemsView) {
+      problemsProvider.refresh([]);
+      problemsView.badge = undefined;
+      return;
+    }
+
+    const entriesByUri: [vscode.Uri, ProblemEntry[]][] = [];
+    for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
+      const items: ProblemEntry[] = [];
+      for (const d of diagnostics) {
+        if (!relevant(d)) continue;
+        items.push({
+          uri,
+          diagnostic: d,
+          translation: translate(d),
+          code: codeOf(d) ?? '',
+          line: d.range.start.line + 1,
+          column: d.range.start.character + 1,
+        });
+      }
+      if (items.length > 0) entriesByUri.push([uri, items]);
+    }
+
+    problemsProvider.refresh(entriesByUri);
+    const total = problemsProvider.total;
+    const label = problemsProvider.isErrorsOnly ? 'erro(s)' : 'problema(s)';
+    problemsView.badge =
+      total > 0
+        ? { value: total, tooltip: `${total} ${label} exibido(s)` }
+        : undefined;
   };
 
   const decorate = (editor: vscode.TextEditor) => {
@@ -115,14 +166,30 @@ export function activate(context: vscode.ExtensionContext) {
       pending.clear();
     }, 80);
   };
+
+  let problemsTimer: NodeJS.Timeout | undefined;
+  const scheduleProblemsView = () => {
+    clearTimeout(problemsTimer);
+    problemsTimer = setTimeout(refreshProblemsView, 80);
+  };
+
   const refreshAll = () => schedule(vscode.window.visibleTextEditors);
 
   context.subscriptions.push(
     output,
-    { dispose: () => Object.values(decorationTypes).forEach((t) => t.dispose()) },
+    problemsProvider,
+    problemsView,
+    {
+      dispose: () => {
+        clearTimeout(timer);
+        clearTimeout(problemsTimer);
+        Object.values(decorationTypes).forEach((t) => t.dispose());
+      },
+    },
     vscode.languages.onDidChangeDiagnostics((e) => {
       const changed = new Set(e.uris.map((u) => u.toString()));
       schedule(vscode.window.visibleTextEditors.filter((ed) => changed.has(ed.document.uri.toString())));
+      scheduleProblemsView();
     }),
     vscode.window.onDidChangeVisibleTextEditors(refreshAll),
     vscode.workspace.onDidChangeConfiguration((e) => {
@@ -131,6 +198,7 @@ export function activate(context: vscode.ExtensionContext) {
       Object.values(decorationTypes).forEach((t) => t.dispose());
       decorationTypes = createDecorationTypes(settings);
       refreshAll();
+      refreshProblemsView();
     }),
     vscode.languages.registerHoverProvider({ language: 'dart' }, {
       provideHover(document, position) {
@@ -167,9 +235,17 @@ export function activate(context: vscode.ExtensionContext) {
       for (const [key, message] of misses) output.appendLine(`${key}\n${message}\n`);
       output.show(true);
     }),
+    vscode.commands.registerCommand(`${section}.openDiagnostic`, async (uri: vscode.Uri, range: vscode.Range) => {
+      await vscode.window.showTextDocument(uri, { selection: range });
+    }),
+    vscode.commands.registerCommand(`${section}.problemsView.toggleErrorsOnly`, () => {
+      problemsProvider.toggleErrorsOnly();
+      refreshProblemsView();
+    }),
   );
 
   refreshAll();
+  refreshProblemsView();
 }
 
 function createDecorationTypes(settings: Settings): Record<SeverityName, vscode.TextEditorDecorationType> {
