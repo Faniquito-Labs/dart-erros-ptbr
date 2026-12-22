@@ -25,11 +25,28 @@ interface Template {
   groups: number[];
   problemGroups: number[];
   weight: number;
+  anchors: string[];
 }
 
 const placeholder = /\{(\d+)\}/g;
+const wordToken = /[a-z0-9_]{3,}/gi;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const extractAnchors = (enProblem: string, enCorrection: string): string[] => {
+  const source = `${enProblem} ${enCorrection}`.replace(placeholder, ' ');
+  const tokens = source.match(wordToken) ?? [];
+  const unique = [...new Set(tokens.map((t) => t.toLowerCase()))];
+  // Prioriza palavras mais longas (mais discriminantes) para reduzir colisões
+  unique.sort((a, b) => b.length - a.length);
+  return unique.slice(0, 3);
+};
+
+const extractMessageTokens = (message: string): string[] => {
+  const tokens = message.match(wordToken);
+  if (!tokens) return [];
+  return [...new Set(tokens.map((t) => t.toLowerCase()))];
+};
 
 const compile = (template: string): { source: string; groups: number[] } => {
   const groups: number[] = [];
@@ -66,28 +83,49 @@ const normalize = (s: string) => s.replace(/\r\n/g, '\n').trim();
 export class Translator {
   private templates: Template[];
   private readonly byCode = new Map<string, Template[]>();
+  private readonly byKeyword = new Map<string, Template[]>();
+  private readonly unindexedFallback: Template[] = [];
   private readonly cache = new Map<string, Translation>();
 
   constructor(private readonly dictionary: Dictionary) {
-    this.templates = dictionary.entries.map(([enProblem, enCorrection], index) => {
+    const allTemplates: Template[] = dictionary.entries.map(([enProblem, enCorrection], index) => {
       const problem = compile(enProblem);
       const full = enCorrection ? compile(`${enProblem}\n${enCorrection}`) : problem;
+      const weight = (enProblem + enCorrection).replace(placeholder, '').replace(/\W/g, '').length;
       return {
         index,
         full: new RegExp(`^${full.source}$`),
         problemOnly: new RegExp(`^${problem.source}$`),
         groups: full.groups,
         problemGroups: problem.groups,
-        weight: (enProblem + enCorrection).replace(placeholder, '').replace(/\W/g, '').length,
+        weight,
+        anchors: extractAnchors(enProblem, enCorrection),
       };
     });
+
     for (const [code, indexes] of Object.entries(dictionary.byCode)) {
       this.byCode.set(
         code,
-        indexes.map((i) => this.templates[i]).sort((a, b) => b.weight - a.weight),
+        indexes.map((i) => allTemplates[i]).sort((a, b) => b.weight - a.weight),
       );
     }
-    this.templates = this.templates.filter((t) => t.weight >= 12).sort((a, b) => b.weight - a.weight);
+
+    this.templates = allTemplates.filter((t) => t.weight >= 12).sort((a, b) => b.weight - a.weight);
+
+    for (const t of this.templates) {
+      if (t.anchors.length === 0) {
+        this.unindexedFallback.push(t);
+        continue;
+      }
+      // Usa a âncora mais longa como chave primária para manter o índice enxuto
+      const key = t.anchors[0];
+      const bucket = this.byKeyword.get(key);
+      if (bucket) {
+        bucket.push(t);
+      } else {
+        this.byKeyword.set(key, [t]);
+      }
+    }
   }
 
   translate(rawMessage: string, code?: string): Translation {
@@ -98,12 +136,40 @@ export class Translator {
 
     const result =
       (code && this.match(message, this.byCode.get(code.toLowerCase()) ?? [])) ||
-      this.match(message, this.templates) ||
+      this.matchFallback(message) ||
       this.untranslated(message);
 
     if (this.cache.size > 5000) this.cache.clear();
     this.cache.set(key, result);
     return result;
+  }
+
+  private matchFallback(message: string): Translation | undefined {
+    const tokens = extractMessageTokens(message);
+    if (tokens.length === 0 && this.unindexedFallback.length === 0) return undefined;
+
+    const seen = new Set<number>();
+    const candidates: Template[] = [];
+
+    for (const token of tokens) {
+      const bucket = this.byKeyword.get(token);
+      if (!bucket) continue;
+      for (const t of bucket) {
+        if (seen.has(t.index)) continue;
+        seen.add(t.index);
+        candidates.push(t);
+      }
+    }
+
+    for (const t of this.unindexedFallback) {
+      if (seen.has(t.index)) continue;
+      seen.add(t.index);
+      candidates.push(t);
+    }
+
+    if (candidates.length === 0) return undefined;
+    candidates.sort((a, b) => b.weight - a.weight);
+    return this.match(message, candidates);
   }
 
   private match(message: string, candidates: Template[]): Translation | undefined {

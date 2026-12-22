@@ -71,11 +71,13 @@ O servidor de análise do Dart envia cada diagnóstico com `source: "dart"`, `co
 
 O `Translator` transforma cada mensagem em inglês numa expressão regular ancorada: os trechos literais são escapados, os espaços ficam flexíveis e cada placeholder vira um grupo de captura (uma repetição do mesmo placeholder vira referência ao grupo).
 
+No construtor, além dos mapas por código (`byCode`), os modelos elegíveis ao fallback global (`weight >= 12`, ordenados por `weight` decrescente) são indexados por palavra-chave (`byKeyword`, usando a âncora literal mais longa em minúsculas extraída do modelo). Modelos sem token literal útil ficam em `unindexedFallback`.
+
 Para traduzir uma mensagem:
 
 1. Procura entre os modelos do código do diagnóstico, do mais específico (mais texto literal) para o menos específico.
 2. Tenta casar a mensagem inteira (problema + correção). Se não casar, tenta só a primeira linha e mantém a correção original, que pode ser de uma versão diferente do SDK.
-3. Se o código não ajudar, tenta todos os modelos. Modelos com pouco texto literal (como `{0}`) ficam de fora dessa busca, para não casar com qualquer coisa.
+3. Se o código não ajudar, executa o fallback global: extrai tokens da mensagem, reúne os candidatos de `byKeyword` correspondentes mais `unindexedFallback`, deduplica por índice, reordena por `weight` decrescente e aplica a mesma tentativa (inteira e, se precisar, só a primeira linha).
 4. Se nada casar, devolve a mensagem original marcada como não traduzida.
 
 Os valores capturados são encaixados nos placeholders da frase em português. O resultado fica em cache por código + mensagem.

@@ -82,3 +82,18 @@ test('não capitaliza identificadores no início da frase', () => {
   assert.ok(t.translated);
   assert.ok(t.problem.startsWith('foo'));
 });
+
+test('fallback global produz a mesma tradução que a busca por código no fixture', () => {
+  const byCodeTranslator = new Translator(dictionary);
+  const fallbackTranslator = new Translator(dictionary);
+
+  const mismatches = fixtures
+    .map((f) => ({
+      code: f.code,
+      expected: byCodeTranslator.translate(f.message, f.code),
+      actual: fallbackTranslator.translate(f.message),
+    }))
+    .filter((item) => JSON.stringify(item.actual) !== JSON.stringify(item.expected));
+
+  assert.deepEqual(mismatches, []);
+});
