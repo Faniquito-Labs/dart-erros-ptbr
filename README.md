@@ -61,11 +61,18 @@ Nas versões antigas, as porcentagens consideram as mensagens do analisador e do
 |---|---|---|
 | `dartErrosPtbr.inline.enabled` | `true` | Mostra a mensagem traduzida no fim da linha |
 | `dartErrosPtbr.inline.lineBackground` | `true` | Destaca o fundo da linha com a cor da severidade |
-| `dartErrosPtbr.inline.showUntranslated` | `true` | Mostra a mensagem em inglês quando não há tradução |
+| `dartErrosPtbr.inline.showUntranslated` | `true` | Mostra a mensagem em inglês inline quando não há tradução |
 | `dartErrosPtbr.inline.maxLength` | `220` | Tamanho máximo do texto inline |
 | `dartErrosPtbr.hover.enabled` | `true` | Adiciona a tradução no hover |
+| `dartErrosPtbr.problemsView.enabled` | `true` | Exibe diagnósticos na view **Problemas PT-BR**, com tradução quando disponível |
 | `dartErrosPtbr.severities` | `["error", "warning", "info"]` | Severidades exibidas inline (`error`, `warning`, `info`, `hint`) |
 | `dartErrosPtbr.sources` | `["dart"]` | Fontes de diagnóstico traduzidas (campo `source` do diagnóstico) |
+
+### View Problemas PT-BR
+
+No painel inferior do VS Code, a view **Problemas PT-BR** lista os diagnósticos das fontes e severidades selecionadas, agrupados por arquivo e ordenados por linha e coluna. Quando não há tradução, a mensagem original em inglês também aparece. Selecione um diagnóstico para abrir o arquivo na posição correspondente. O badge conta os itens visíveis, inclusive os sem tradução, respeitando o filtro de severidade.
+
+A view respeita `dartErrosPtbr.sources` e `dartErrosPtbr.severities`. Use **Erros PT-BR: Só erros** no cabeçalho da view para alternar entre todos os itens configurados e apenas erros. **Erros PT-BR: Recolher tudo** recolhe os grupos de arquivos. Definir `dartErrosPtbr.problemsView.enabled` como `false` limpa os itens e o badge; a view continua disponível no painel.
 
 As cores podem ser trocadas em `workbench.colorCustomizations`:
 
@@ -84,10 +91,12 @@ Existem as chaves `Foreground` e `Background` para `error`, `warning`, `info` e 
 |---|---|
 | **Erros PT-BR: Ligar/desligar mensagens inline** | Alterna `dartErrosPtbr.inline.enabled` |
 | **Erros PT-BR: Mostrar mensagens sem tradução** | Lista, no canal de saída "Erros do Dart em PT-BR", as mensagens que apareceram em inglês nesta sessão |
+| **Erros PT-BR: Só erros** | Alterna o filtro de erros na view **Problemas PT-BR** |
+| **Erros PT-BR: Recolher tudo** | Recolhe os grupos de arquivos na view **Problemas PT-BR** |
 
 ## Limitações conhecidas
 
-- **O hover mostra também o original em inglês.** O VS Code não deixa uma extensão alterar a mensagem de outra, então a tradução é adicionada ao lado do tooltip original. Pelo mesmo motivo, o painel Problems continua em inglês.
+- **O hover mostra também o original em inglês.** O VS Code não deixa uma extensão alterar a mensagem de outra, então a tradução é adicionada ao lado do tooltip original. A view **Problemas PT-BR** é separada; o painel Problems nativo do VS Code continua em inglês.
 - **Só diagnósticos do analisador Dart.** Regras de plugins como `custom_lint` têm outra fonte e não são traduzidas. Dá para incluir outras fontes em `dartErrosPtbr.sources`, mas só as mensagens que estiverem no dicionário serão traduzidas.
 - **Alguns trechos vêm em inglês do próprio analisador.** Certas mensagens recebem listas ou descrições prontas, como os alvos permitidos de uma anotação (`invalid_annotation_target`), e esses trechos continuam em inglês dentro da frase traduzida.
 - **Mensagens novas de versões futuras do Dart** aparecem em inglês até entrarem no dicionário.

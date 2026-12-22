@@ -51,6 +51,11 @@
       {
         "command": "dartErrosPtbr.showUntranslated",
         "title": "Erros PT-BR: Mostrar mensagens sem tradução"
+      },
+      {
+        "command": "dartErrosPtbr.problemsView.toggleErrorsOnly",
+        "title": "Erros PT-BR: Só erros",
+        "icon": "$(error)"
       }
     ],
     "configuration": {
@@ -82,6 +87,11 @@
           "default": true,
           "description": "Adiciona a tradução ao passar o mouse sobre o trecho com problema."
         },
+        "dartErrosPtbr.problemsView.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Exibe a view \"Problemas PT-BR\" no painel inferior com os diagnósticos traduzidos."
+        },
         "dartErrosPtbr.severities": {
           "type": "array",
           "items": {
@@ -98,7 +108,7 @@
             "warning",
             "info"
           ],
-          "description": "Severidades exibidas inline."
+          "description": "Severidades exibidas inline e na view Problemas PT-BR."
         },
         "dartErrosPtbr.sources": {
           "type": "array",
@@ -111,6 +121,32 @@
           "description": "Fontes de diagnóstico traduzidas (campo \"source\" do diagnóstico)."
         }
       }
+    },
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "dart-erros-ptbr-panel",
+          "title": "Problemas PT-BR",
+          "icon": "$(warning)"
+        }
+      ]
+    },
+    "views": {
+      "dart-erros-ptbr-panel": [
+        {
+          "id": "dartErrosPtbr.problemsView",
+          "name": "Problemas PT-BR"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "dartErrosPtbr.problemsView.toggleErrorsOnly",
+          "when": "view == dartErrosPtbr.problemsView",
+          "group": "navigation"
+        }
+      ]
     },
     "colors": [
       {
